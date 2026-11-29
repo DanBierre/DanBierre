@@ -8,7 +8,6 @@ Self-taught dev from Auckland. I make small, calm apps under my one-person studi
 - **[Recto](https://github.com/DanBierre/Recto)**: a small, quiet text editor for Windows. Free and open source. [Grab it here](https://github.com/DanBierre/Recto/releases/latest).
 - **[Mimitori](https://github.com/DanBierre/Mimitori)**: read and watch real Japanese. Tap any word for its reading and meaning, then send the good ones to Anki. Runs in your browser, free and open source.
 - **[Genkan](https://github.com/DanBierre/Genkan)**: a calm new tab page for Chrome-based browsers.
-- **[danbierre.dev](https://danbierre.dev)**: my portfolio, styled like 16mm film.
 
 **What I build with**
 
