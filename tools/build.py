@@ -24,10 +24,11 @@ DARK = dict(ground="#12100e", ink="#ece4d4", muted="#a39b8c", surface="#1c1916",
 LIGHT = dict(ground="#d9d2c4", ink="#161310", muted="#4a4339", surface="#ebe5d8", border="#b8ae9d", gold="#6b4c0f")
 W, H = 1600, 400
 
-def svg(body, extra_style=""):
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 {W} {H}" width="{W}" height="{H}">
+def svg(body, extra_style="", w=W, h=H, hanken=True):
+    hfont = f'@font-face{{font-family:H;font-weight:100 900;src:url(data:font/woff2;base64,{HANKEN}) format("woff2")}}' if hanken else ""
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 {w} {h}" width="{w}" height="{h}">
 <defs><style>
-@font-face{{font-family:H;font-weight:100 900;src:url(data:font/woff2;base64,{HANKEN}) format("woff2")}}
+{hfont}
 @font-face{{font-family:M;font-weight:100 900;src:url(data:font/woff2;base64,{GEIST}) format("woff2")}}
 .h{{font-family:H,sans-serif}} .m{{font-family:M,monospace;letter-spacing:.08em}}
 {extra_style}
@@ -117,6 +118,33 @@ for name, c in (("dark", DARK), ("light", LIGHT)):
     (ASSETS / f"banner-title-{name}.svg").write_text(title(c), encoding="utf-8")
     (ASSETS / f"banner-timeline-{name}.svg").write_text(timeline(c), encoding="utf-8")
 
+# --- Section headings (banner's sans + a small gold frame number) and the tools as end credits.
+HEADINGS = {"Things I've made": "02", "What I build with": "03"}
+CREDITS = [("Languages", "JavaScript, TypeScript"), ("Front end", "React, Astro, Vite, Tailwind CSS"),
+           ("Desktop", "Electron"), ("Mobile", "React Native, Expo, Capacitor"),
+           ("Back end", "Cloudflare Workers and D1"), ("Learning", "Python, SQL, TypeScript done properly")]
+def slug(t): return re.sub(r"[^a-z]+", "-", t.lower()).strip("-")
+
+def heading(text, n, c):
+    body = f'''<text class="m" x="0" y="52" font-size="24" fill="{c['gold']}">{n}</text>
+<text class="h" x="64" y="56" font-size="46" font-weight="500" letter-spacing="-.5" fill="{c['ink']}">{text.replace("'", "&#8217;")}</text>'''
+    return svg(body, w=1600, h=76)
+
+def credits(c):
+    rows = "".join(f'''<text class="m" x="780" y="{50 + i * 66}" font-size="24" text-anchor="end" fill="{c['gold'] if role == "Learning" else c['muted']}">{role.upper()}</text>
+<text class="h" x="820" y="{52 + i * 66}" font-size="38" fill="{c['ink']}">{names}</text>
+''' for i, (role, names) in enumerate(CREDITS))
+    return svg(rows, w=1600, h=40 + len(CREDITS) * 66)
+
+for name, c in (("dark", DARK), ("light", LIGHT)):
+    for text, n in HEADINGS.items():
+        (ASSETS / f"h-{slug(text)}-{name}.svg").write_text(heading(text, n, c), encoding="utf-8")
+    (ASSETS / f"credits-{name}.svg").write_text(credits(c), encoding="utf-8")
+
+def themed(base, alt):  # one line, so the README regexes can find it again
+    return (f'<picture><source media="(prefers-color-scheme: dark)" srcset="assets/{base}-dark.svg">'
+            f'<img src="assets/{base}-light.svg" alt="{alt}" width="100%"></picture>')
+
 # --- Project cards: one 16:10 screenshot each, padded with the app's own background colour.
 def card(src, out, box=None, pad=False):
     im = Image.open(src).convert("RGB")
@@ -174,7 +202,10 @@ def readme(opt):
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     # Swap the heading for the banner and the project list for the cards; the rest stays as Dan wrote it.
     text = re.sub(r"^### Hi, I'm Dan\n", banner(opt) + "\n", text)
-    text = re.sub(r"(\*\*Things I've made\*\*\n\n)(?:(?:- [^\n]*\n)+|<table>.*?</table>\n)", r"\1" + CARDS.replace("\\", "\\\\") + "\n", text, flags=re.S)
+    for t in HEADINGS:
+        text = re.sub(rf"^### {t}$", lambda m: "<h3>" + themed("h-" + slug(t), t) + "</h3>", text, flags=re.M)
+    text = re.sub(r"(^[^\n]*Things I've made[^\n]*\n\n)(?:(?:- [^\n]*\n)+|<table>.*?</table>\n)", lambda m: m.group(1) + CARDS + "\n", text, flags=re.S | re.M)
+    text = re.sub(r"(^[^\n]*What I build with[^\n]*\n\n)[^\n]+\n", lambda m: m.group(1) + themed("credits", ". ".join(f"{r}: {n}" for r, n in CREDITS)) + "\n", text, flags=re.M)
     return text
 
 OPTS = ["frame", "title", "timeline"]
@@ -198,7 +229,7 @@ def render(md):
 
 def force(html, mode):  # pick one source so each column shows its own theme
     return re.sub(r'<picture>.*?</picture>',
-                  lambda m: f'<img src="{re.search(r"(../assets/banner-\w+-)", m.group(0)).group(1)}{mode}.svg" width="100%">',
+                  lambda m: re.sub(r'<source[^>]*>', "", m.group(0)).replace("-light.svg", f"-{mode}.svg"),
                   html, flags=re.S)
 
 nav = "<nav>" + "".join(f'<a href="{o}.html">{o}</a>' for o in OPTS) + "</nav>"

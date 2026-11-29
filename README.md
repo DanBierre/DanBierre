@@ -1,8 +1,10 @@
 <img src="assets/banner-frame.svg" alt="Dan Bierre. Small, calm apps from Auckland." width="100%">
 
-Self-taught dev from Auckland. I make small, calm apps under my one-person studio, Soft Light Software. Fewer features, done properly.
+3D compositor turned self-taught dev, based in Auckland.
 
-**Things I've made**
+I make small apps under my one-person studio, Soft Light Software. I build things I actually use every day, keep them to the features that matter, and spend the rest of the time making them calm and nice to use. Fewer features, done properly.
+
+<h3><picture><source media="(prefers-color-scheme: dark)" srcset="assets/h-things-i-ve-made-dark.svg"><img src="assets/h-things-i-ve-made-light.svg" alt="Things I've made" width="100%"></picture></h3>
 
 <table>
 <tr>
@@ -31,12 +33,8 @@ A calm new tab page extension for Chrome-based browsers.</p>
 </tr>
 </table>
 
-**What I build with**
+<h3><picture><source media="(prefers-color-scheme: dark)" srcset="assets/h-what-i-build-with-dark.svg"><img src="assets/h-what-i-build-with-light.svg" alt="What I build with" width="100%"></picture></h3>
 
-JavaScript, TypeScript, React, React Native, Electron, Expo, Astro, Vite, Tailwind CSS, Cloudflare Workers and D1, and Capacitor.
-
-**Getting better at**
-
-Python, TypeScript done properly, SQL
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/credits-dark.svg"><img src="assets/credits-light.svg" alt="Languages: JavaScript, TypeScript. Front end: React, Astro, Vite, Tailwind CSS. Desktop: Electron. Mobile: React Native, Expo, Capacitor. Back end: Cloudflare Workers and D1. Learning: Python, SQL, TypeScript done properly" width="100%"></picture>
 
 Shoji's code is private since it's a paid app, but I'm keen to walk you through it. Flick me a message through [danbierre.dev](https://danbierre.dev). Pull requests on Recto, Mimitori and Genkan are always welcome.
