@@ -15,6 +15,6 @@ JavaScript, TypeScript, React, React Native, Electron, Expo, Astro, Vite, Tailwi
 
 **Getting better at**
 
-Python, TypeScript done properly, SQL, and how Electron works under the hood.
+Python, TypeScript done properly, SQL
 
 Shoji's code is private since it's a paid app, but I'm keen to walk you through it. Flick me a message through [danbierre.dev](https://danbierre.dev). Pull requests on Recto, Mimitori and Genkan are always welcome.
