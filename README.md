@@ -7,7 +7,6 @@ Self-taught dev from Auckland. I make small, calm apps under my one-person studi
 - **[Shoji](https://getshoji.app)**: a day planner for working from home. Time blocks, a focus timer that blocks distracting apps and sites, a journal, and time tracking with invoices. Out now for Windows, iPhone and Android.
 - **[Recto](https://github.com/DanBierre/Recto)**: a small, quiet text editor for Windows. Free and open source. [Grab it here](https://github.com/DanBierre/Recto/releases/latest).
 - **[Genkan](https://github.com/DanBierre/Genkan)**: a calm new tab page for Chrome-based browsers.
-- **[danbierre.dev](https://danbierre.dev)**: my portfolio, styled like 16mm film.
 
 **What I build with**
 
