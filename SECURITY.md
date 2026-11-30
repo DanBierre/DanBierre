@@ -1,6 +1,6 @@
 # Security
 
-Found a security problem in this repo? Thanks for telling us.
+Found a security problem in this profile repo? Thanks for telling us.
 
 ## How to report it
 
@@ -17,4 +17,4 @@ This stays private until it's fixed. Please don't open a public issue for it.
 
 ## What counts
 
-This repo holds small scripts and a profile page. Reports about the code in here are welcome.
+This repo is just my GitHub profile page and the small script that builds it. Reports about the script or the daily Action are welcome.
