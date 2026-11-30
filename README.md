@@ -2,7 +2,7 @@
 
 Hey, I'm Dan. I spent years compositing 3D renders, and these days I write code instead. The picture up top is a nod to the old job. It's laid out like a node graph in Nuke, the tool I used every day: stuff goes in at the top, stuff comes out the bottom.
 
-I build things I actually use, so if something's annoying, I'm the first to know. I'm in Auckland and learning Japanese on the side, which is how two of the three apps ended up with Japanese names.
+I'm from Auckland, NZ. I like making small tools that take a bit of hassle out of everyday life, the kind of thing I reckon most people could use. I'm learning Japanese on the side too, which is where Shoji and Genkan got their names.
 
 - [**Shoji**](https://getshoji.app). A planner for working from home. Your day in blocks, plus focus mode, invoices and a journal. Runs on Windows, Mac, iPhone and Android.
 - [**Recto**](https://github.com/DanBierre/Recto). A small, quiet text editor for Windows. Free and open source, so [grab it](https://github.com/DanBierre/Recto/releases/latest) if you're keen.
