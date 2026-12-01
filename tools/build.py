@@ -78,15 +78,23 @@ LH, GAP = {False: 34, True: 36}, {False: 24, True: 26}  # line height and gap be
 
 ORDER = {"Shoji": 0, "Recto": 1, "Genkan": 2}  # play-in order: each app starts a beat after the last
 
-def bars(c, x, w, gap, days, T):
-    """A small bar per week, height = days worked that week (0-7). An empty week is a flat tick. They grow in one by one from T."""
-    out = []
+def timeline(c, x, w, gap, days, T, phone):
+    """A Nuke-style timeline strip: a baseline with a tick per week, a bar per week (height = days worked, 0-7),
+    a gold playhead that slides onto the past 7 days, and a label. An empty week is a flat tick."""
+    step, n = w + gap, len(days)
+    out = [f'<path d="M{x - 4} 3H{x + n * step - gap + 4}" stroke="{c["muted"]}" stroke-width="1.5" opacity=".6"/>']
     for i, d in enumerate(days):
-        bx, y, h = x + i * (w + gap), (-3 - d * 17 / 7 if d else -2), (3 + d * 17 / 7 if d else 2)
-        if d and i == len(days) - 1:  # this week: a soft halo that slowly breathes
+        bx, y, h = x + i * step, (-3 - d * 17 / 7 if d else -2), (3 + d * 17 / 7 if d else 2)
+        out.append(f'<path d="M{bx + w / 2} 3v4" stroke="{c["muted"]}" stroke-width="1.5" opacity=".6"/>')
+        if d and i == n - 1:  # the past 7 days: a soft halo that slowly breathes
             out.append(f'<rect class="halo" x="{bx - 3}" y="{y - 3}" width="{w + 6}" height="{h + 6}" rx="4" fill="{c["ink"]}"/>')
         out.append(f'<rect class="bar" style="animation-delay:{T + .2 + i * .07:.2f}s" x="{bx}" y="{y}" width="{w}" height="{h}" rx="1.5" '
                    f'fill="{c["ink"] if d else c["muted"]}" opacity="{.8 if d else .5}"/>')
+    cx, d = x + (n - 1) * step + w / 2, days[-1]
+    out.append(f'<g class="ph" style="--d:{-(n - 1) * step}px;animation-delay:{T + .2:.2f}s"><path d="M{cx} -22V8" stroke="{c["gold"]}" stroke-width="2"/>'
+               f'<path d="M{cx - 5} -30H{cx + 5}L{cx} -21Z" fill="{c["gold"]}"/></g>')
+    label = f"{d} day{'' if d == 1 else 's'}" if phone else f"past week: {d} day{'' if d == 1 else 's'}"
+    out.append(f'<g class="ln" style="animation-delay:{T + .9:.2f}s">{t(x + n * step + 8, 0, label, 19, c["ink"], "m")}</g>')
     return "".join(out)
 
 def row(c, app, ver, released, changes, days, phone):
@@ -95,27 +103,41 @@ def row(c, app, ver, released, changes, days, phone):
     The header fades in, then the changes line by line; the delays follow ORDER so apps play in turn."""
     lh, T = LH[phone], .4 + ORDER[app] * 1.1
     def fade(delay, *xs): return f'<g class="ln" style="animation-delay:{delay:.2f}s">{"".join(xs)}</g>'
+    def new(i, d, x, lh):  # a gold tick marks each app's newest change
+        return f'<rect x="{x}" y="{i * lh - 16}" width="4" height="19" rx="1" fill="{c["gold"]}"/>' if i == 1 and d else ""
     if phone:  # app, version, release date / date, change
         b = [fade(T, t(0, 0, app, 24, c["ink"], "m", ' font-weight="600"'), t(150, 0, ver, 24, c["muted"], "m"),
-                  t(620, 0, released.replace("released ", ""), 22, c["muted"], "m", ' text-anchor="end"')), bars(c, 290, 12, 5, days, T)]
+                  t(620, 0, released.replace("released ", ""), 22, c["muted"], "m", ' text-anchor="end"')), timeline(c, 290, 10, 4, days, T, True)]
         for i, (d, msg) in enumerate(changes, 1):
-            b.append(fade(T + .3 + i * .18, t(0, i * lh, d, 22, c["muted"], "m"), t(110 if d else 0, i * lh, cut(msg, 36 if d else 44), 22, c["ink"], "m")))
+            b.append(fade(T + .3 + i * .18, new(i, d, -13, lh), t(0, i * lh, d, 22, c["gold"] if i == 1 and d else c["muted"], "m"),
+                          t(110 if d else 0, i * lh, cut(msg, 36 if d else 44), 22, c["ink"], "m")))
     else:  # app, version, platforms, release date / date, change, lined up under version and platforms
         b = [fade(T, t(0, 0, app, 22, c["ink"], "m", ' font-weight="600"'), t(170, 0, ver, 22, c["muted"], "m"),
                   t(340, 0, PLATFORMS[app], 22, c["muted"], "m"), t(1476, 0, released, 22, c["muted"], "m", ' text-anchor="end"')),
-             bars(c, 1000, 16, 6, days, T)]
+             timeline(c, 830, 14, 5, days, T, False)]
         for i, (d, msg) in enumerate(changes, 1):
-            b.append(fade(T + .3 + i * .18, t(170, i * lh, d, 22, c["muted"], "m"), t(340, i * lh, cut(msg, 78), 22, c["ink"], "m")))
+            b.append(fade(T + .3 + i * .18, new(i, d, 157, lh), t(170, i * lh, d, 22, c["gold"] if i == 1 and d else c["muted"], "m"),
+                          t(340, i * lh, cut(msg, 78), 22, c["ink"], "m")))
     return "".join(b)
 
-def viewer_h(rows, phone): return (110 if phone else 70) + sum((1 + len(r[3])) * LH[phone] + GAP[phone] for r in rows)
+def today():
+    n = datetime.now(NZ)
+    return f"{n.day} {n:%b %Y}"
+
+def render_stamp(c, phone, when):
+    """A status dot and the date of the last daily refresh, drawn right-aligned at 0,0."""
+    size, label = (20, when) if phone else (19, f"last render {when}")
+    return f'<circle class="live" cx="{-len(label) * .64 * size - 14:.1f}" cy="-6" r="5" fill="{c["gold"]}"/>' + t(0, 0, label, size, c["muted"], "m", ' text-anchor="end"')
+
+def viewer_h(rows, phone): return 110 + sum((1 + len(r[3])) * LH[phone] + GAP[phone] for r in rows)
 
 def viewer(c, rows, x, y, w, phone):
     b = [f'<rect x="{x}" y="{y}" width="{w}" height="{viewer_h(rows, phone)}" rx="6" fill="{c["surface"]}" stroke="{c["border"]}" stroke-width="1.5"/>',
          t(x + 22, y + 34, "viewer · what's new, checked daily", 20 if phone else 19, c["muted"], "m"),
          f'<rect class="blink" x="{x + 22 + 35 * (12.8 if phone else 12.16)}" y="{y + 18}" width="{11 if phone else 10}" height="{21 if phone else 20}" fill="{c["muted"]}"/>',
-         t(x + 22, y + viewer_h(rows, phone) - 30, "bars: days worked each week, last 10 weeks", 20, c["muted"], "m") if phone else
-         t(x + w - 22, y + 34, "bars: days worked each week, last 10 weeks", 19, c["muted"], "m", ' text-anchor="end"')]
+         f'<g id="stamp" transform="translate({x + w - 22} {y + 34})">{render_stamp(c, phone, today())}</g><!--/stamp-->',
+         t(x + 22, y + viewer_h(rows, phone) - 30, "days worked per week, last 10 weeks" if phone else
+           "timeline: days worked per week, last 10 weeks · gold playhead = the past 7 days", 19, c["muted"], "m")]
     ry = y + 84
     for r in rows:
         b.append(f'<g id="row-{r[0]}" transform="translate({x + 22} {ry})">{row(c, *r, phone)}</g><!--/row-->')
@@ -128,13 +150,33 @@ def notes_md(app, ver, released, items):
     head = f"**[{app}]({LINKS[app]})** {ver}{' · ' + released if released else ''}"
     return "\n".join([head] + [f"- {i}" for i in items])
 
+def badge(c, ver, released, size):
+    """Version and release date on a card, right-aligned at 0,0."""
+    return t(0, 0, f"{ver} · {released.replace('released ', '')}" if released else ver, size, c["muted"], "m", ' text-anchor="end"')
+
+def now_md():
+    """The newest public commit, plus what I'm studying."""
+    c, r = max(((gh(f"{r}/commits?per_page=1")[0], r) for r in PUBLIC), key=lambda x: x[0]["commit"]["author"]["date"])
+    msg = re.sub(r"[`*_<>\[\]]", "", c["commit"]["message"].split("\n")[0])
+    return f"**Right now:** the latest public commit is to [{r}](https://github.com/DanBierre/{r}) on {day(c['commit']['author']['date'])} (“{cut(msg, 60)}”). Japanese: studying for N2."
+
 def refresh_now():
     rows = {r: latest(r) for r in PUBLIC}
-    for p in sorted(ASSETS.glob("*-view.svg")):
-        c, phone, s = THEMES[p.stem.split("-")[-2]], "phone" in p.stem, p.read_text(encoding="utf-8")
-        for r, data in rows.items():
-            s, n = re.subn(rf'(<g id="row-{r}"[^>]*>).*?</g>(?=<!--/row-->)', lambda m: m[1] + row(c, r, *data, phone) + "</g>", s, flags=re.S)
-            assert n == 1, f"row-{r} not found in {p.name}"
+    for p in sorted(ASSETS.glob("*.svg")):
+        m = re.fullmatch(r"(phone-)?(dark|light)-(view|recto|genkan)", p.stem)
+        if not m:
+            continue
+        phone, c, name, s = bool(m[1]), THEMES[m[2]], m[3], p.read_text(encoding="utf-8")
+        if name == "view":
+            for r, data in rows.items():
+                s, n = re.subn(rf'(<g id="row-{r}"[^>]*>).*?</g>(?=<!--/row-->)', lambda x: x[1] + row(c, r, *data, phone) + "</g>", s, flags=re.S)
+                assert n == 1, f"row-{r} not found in {p.name}"
+            s, n = re.subn(r'(<g id="stamp"[^>]*>).*?</g>(?=<!--/stamp-->)', lambda x: x[1] + render_stamp(c, phone, today()) + "</g>", s, flags=re.S)
+            assert n == 1, f"stamp not found in {p.name}"
+        else:
+            r, data = name.title(), rows[name.title()]
+            s, n = re.subn(rf'(<g id="badge-{r}"[^>]*>).*?</g>(?=<!--/badge-->)', lambda x: x[1] + badge(c, data[0], data[1], 22 if phone else 19) + "</g>", s, flags=re.S)
+            assert n == 1, f"badge-{r} not found in {p.name}"
         p.write_text(s, encoding="utf-8")
     readme = ROOT / "README.md"
     s = readme.read_text(encoding="utf-8")
@@ -142,6 +184,8 @@ def refresh_now():
         md = notes_md(r, data[0], data[1], notes(r))
         s, n = re.subn(rf"(<!--notes-{r}-->).*?(<!--/notes-{r}-->)", lambda m: "\n".join([m[1], md, m[2]]), s, flags=re.S)
         assert n == 1, f"notes-{r} not found in README.md"
+    s, n = re.subn(r"(<!--now-->).*?(<!--/now-->)", lambda m: "\n".join([m[1], now_md(), m[2]]), s, flags=re.S)
+    assert n == 1, "now not found in README.md"
     readme.write_text(s, encoding="utf-8")
 
 # ----- full build
@@ -151,7 +195,7 @@ SHOJI_PKG = DEV / "Shoji/Shoji App Dev/Shoji Main/package.json"
 SHOJI_IMG = DEV / "Shoji/Shoji Website Main/build/img"
 RECTO_IMG = DEV / "Recto/docs/screenshots"
 GENKAN_IMG = DEV / "Genkan/store/screens"
-CODE = (.08, 0, .6, .47)  # Recto: the code, a bit bigger than the whole window
+CODE = (.24, .04, .73, .53)  # Recto: just the code, wide enough that the long lines end inside the picture
 SHOTS = {  # (screenshot, crop box as fractions or None, fit) per app and theme: the same screen in both where the app has both
     "Shoji": {m: (SHOJI_IMG / f"{m}-timer.png", None, "contain") for m in THEMES},  # the Focus ring, whole, as the hero
     "Recto": {m: (RECTO_IMG / f"editor-{m}.png", CODE, "cover") for m in THEMES},
@@ -160,13 +204,24 @@ SHOTS = {  # (screenshot, crop box as fractions or None, fit) per app and theme:
 }
 SW, SH = 440, 275  # stamp size in the wide graph (8:5)
 
-@functools.lru_cache(None)
-def b64(p): return base64.b64encode(Path(p).read_bytes()).decode()
+KEEP = list(range(0x20, 0x7F)) + [0xB0, 0xB7, 0x2013, 0x2014, 0x2019, 0x2026]  # the characters the pictures use
 
+@functools.lru_cache(None)
+def font_b64(f):
+    """The font cut down to KEEP (the whole file is ~5x the size and the SVG pays for it on every page load)."""
+    from fontTools import subset
+    from fontTools.ttLib import TTFont
+    font = TTFont(FONTS / f)
+    sub = subset.Subsetter(); sub.populate(unicodes=KEEP); sub.subset(font)
+    font.flavor, buf = "woff2", io.BytesIO()
+    font.save(buf)
+    return base64.b64encode(buf.getvalue()).decode()
+
+@functools.lru_cache(None)
 def stamp_jpg(shot):
     from PIL import Image
     p, box, fit = shot
-    W, H = SW * 2, SH * 2
+    W, H = round(SW * 1.5), round(SH * 1.5)
     im = Image.open(p).convert("RGB")
     if box: im = im.crop(tuple(round(v * (im.width, im.height)[k % 2]) for k, v in enumerate(box)))
     if fit == "contain":  # whole screen in the middle, sides filled with the screen's own background
@@ -179,9 +234,13 @@ def stamp_jpg(shot):
         im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
         left = (im.width - W) // 2
         canvas = im.crop((left, 0, left + W, H))
-    buf = io.BytesIO(); canvas.save(buf, "JPEG", quality=82, optimize=True)
+    buf = io.BytesIO(); canvas.save(buf, "JPEG", quality=74, optimize=True)
     return base64.b64encode(buf.getvalue()).decode()
 
+ICONS = {"Shoji": '<path d="M1 1H15V15H1ZM8 1V15M1 8H15"/>',  # a shoji screen: a lattice
+         "Recto": '<path d="M1 3H15M1 8H10M1 13H13"/>',  # lines of text
+         "Genkan": '<path d="M2 15V7A6 6 0 0 1 14 7V15M1 15H15"/>'}  # a doorway
+FEET = {"Shoji": "paid · Windows, Mac, iPhone, Android", "Recto": "free · open source · Windows", "Genkan": "Chrome, and browsers built on it"}
 READS = [("3D compositing", "renders, mattes, roto", "B"), ("Japanese", "studying for N2", "A"), ("Auckland, NZ", "36°51'S 174°46'E", "A2")]
 WRITES = [("Shoji", "planner · focus · money · journal"), ("Recto", "text editor"), ("Genkan", "new tab page")]
 
@@ -196,28 +255,41 @@ def graph(c, mode, rows, phone):
     def card(x, y, w, h, fill="surface", stroke="border", sw=1.5):
         return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{c[fill]}" stroke="{c[stroke]}" stroke-width="{sw}"/>'
     def wire(d):
-        return (f'<path d="{d}" fill="none" stroke="{c["muted"]}" stroke-width="2.2"/>'
-                f'<path d="{d}" class="flow" fill="none" stroke="{c["ink"]}" stroke-width="3" stroke-linecap="round"/>')
+        return (f'<path d="{d}" fill="none" stroke="{c["muted"]}" stroke-width="3"/>'
+                f'<path d="{d}" class="flow" fill="none" stroke="{c["ink"]}" stroke-width="3.6" stroke-linecap="round"/>')
     def pipe(x1, y1, x2, y2, label=None):
         m = (y1 + y2) / 2
-        s = wire(f"M{x1} {y1} C{x1} {m} {x2} {m} {x2} {y2}") + f'<circle cx="{x2}" cy="{y2}" r="5" fill="{c["muted"]}"/>'
+        s = wire(f"M{x1} {y1} C{x1} {m} {x2} {m} {x2} {y2}") + f'<path d="M{x2 - 8} {y2 - 15}H{x2 + 8}L{x2} {y2}Z" fill="{c["muted"]}"/>'  # arrowhead, the way Nuke draws an input
         if not label:
             return s
         left = x1 > x2  # pipe arrives from the right, so keep the letter off it
-        return s + t(x2 - 9 if left else x2 + 9, y2 - 10, label, 17, c["muted"], "m", ' text-anchor="end"' if left else "")
-    def stamp(x, y, w, name, sub, iw, ih, fs):  # write node with a postage stamp, the way Nuke shows a thumbnail
-        return (card(x, y, w, ih + 120)
-                + t(x + 20, y + 32, "write", fs[0], c["muted"], "m")
+        return s + t(x2 - 13 if left else x2 + 13, y2 - 10, label, 17, c["muted"], "m", ' text-anchor="end"' if left else "")
+    def stamp(x, y, w, name, sub, iw, ih, fs, k):  # write node with a postage stamp, the way Nuke shows a thumbnail
+        info, ch = by_app[name], ih + 156
+        bw, bh = round(100 * k), round(28 * k)
+        x0 = x + w - 20 - bw  # the open button's left edge; the version badge sits to its left
+        cy = y + 12 + bh / 2
+        icon = (f'<g transform="translate({x + 20} {y + 15 * k:.1f}) scale({1.1 * k:.2f})" fill="none" stroke="{c["muted"]}" stroke-width="1.6" stroke-linejoin="round">'
+                f'{ICONS[name]}</g>')
+        button = (f'<rect x="{x0}" y="{y + 12}" width="{bw}" height="{bh}" rx="6" fill="none" stroke="{c["muted"]}" stroke-width="1.3"/>'
+                  + t(x0 + 13 * k, y + 32, "OPEN", fs[0] - 4, c["ink"], "m", ' style="letter-spacing:.16em"')
+                  + f'<path d="M{x0 + bw - 25 * k} {cy + 5 * k}L{x0 + bw - 15 * k} {cy - 5 * k}M{x0 + bw - 24 * k} {cy - 6 * k}H{x0 + bw - 14 * k}V{cy + 4 * k}" '
+                    f'fill="none" stroke="{c["ink"]}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>')
+        shot = (f'<clipPath id="c{name}"><rect x="{x+20}" y="{y+96}" width="{iw}" height="{ih}" rx="4"/></clipPath>'
+                f'<image x="{x+20}" y="{y+96}" width="{iw}" height="{ih}" clip-path="url(#c{name})" href="data:image/jpeg;base64,{stamp_jpg(SHOTS[name][mode])}"/>'
+                + (f'<rect x="{x+20}" y="{y+96}" width="{iw}" height="{ih}" rx="4" fill="{c["ground"]}" opacity=".14"/>' if mode == "dark" else "")  # take the edge off a bright shot
+                + f'<rect x="{x+20}" y="{y+96}" width="{iw}" height="{ih}" rx="4" fill="none" stroke="{c["border"]}" stroke-width="2"/>')
+        return (card(x, y, w, ch) + icon + t(x + 20 + 26 * k, y + 32, "write", fs[0], c["muted"], "m") + button
+                + f'<g id="badge-{name}" transform="translate({x0 - 14} {y + 32})">{badge(c, info[1], info[2], fs[0])}</g><!--/badge-->'
                 + t(x + 20, y + 72, name, fs[1], c["ink"], extra=' font-weight="500"')
                 + t(x + w - 20, y + 72, sub, fs[2], c["muted"], extra=' text-anchor="end"')
-                + f'<clipPath id="c{name}"><rect x="{x+20}" y="{y+96}" width="{iw}" height="{ih}" rx="4"/></clipPath>'
-                + f'<image x="{x+20}" y="{y+96}" width="{iw}" height="{ih}" clip-path="url(#c{name})" '
-                  f'href="data:image/jpeg;base64,{stamp_jpg(SHOTS[name][mode])}"/>')
+                + shot + t(x + 20, y + ch - 24, FEET[name], fs[2] - 3, c["muted"], "m"))
     def merge(x, y, w, fs):
         return (card(x, y, w, 104, stroke="gold", sw=2.5) + t(x + 22, y + 32, "merge", 19, c["gold"], "m")
                 + t(x + 22, y + 70, "Dan Bierre", fs, c["ink"], extra=' font-weight="600"')
                 + t(x + 22, y + 94, "self-taught dev", 20, c["muted"]))
     names = [w[0].lower() for w in WRITES]
+    by_app = {r[0]: r for r in rows}
     top = []
     if not phone:
         W, mx, my, wy = 1600, 620, 210, 400
@@ -230,8 +302,8 @@ def graph(c, mode, rows, phone):
         for i, (x, (name, sub)) in enumerate(zip([40, 560, 1080], WRITES)):
             p = pipe(mx + 180, my + 104, x + 240, wy)
             top.append(p)
-            cards.append(p + pop(.75 + i * .12, stamp(x, wy, 480, name, sub, SW, SH, (19, 34, 21))))
-        vy = wy + SH + 120 + 60
+            cards.append(p + pop(.75 + i * .12, stamp(x, wy, 480, name, sub, SW, SH, (19, 34, 21), 1)))
+        vy = wy + SH + 156 + 60
         view, H = viewer(c, rows, 40, vy, 1520, False), vy + viewer_h(rows, False) + 40
         y1, y2 = wy - 8, vy - 20  # seams: just above the cards' pipe ends, and in the gap above the viewer
         xs = [0, 540, 1060, W]    # card seams sit in the gaps between the cards
@@ -247,13 +319,13 @@ def graph(c, mode, rows, phone):
     top.append(pop(.45, merge(mx, my, 360, 34)))
     iw = 590; ih = round(iw * SH / SW)
     y0, gap = my + 104 + 60, 30
-    ys = [y0 + i * (ih + 120 + gap) for i in range(3)]
+    ys = [y0 + i * (ih + 156 + gap) for i in range(3)]
     # one trunk down the left edge, a branch into each write
     trunk = wire(f"M{mx + 180} {my + 104} C{mx + 180} {y0} 28 {my + 104} 28 {y0} L28 {ys[-1] + 52}")
     top.append(trunk)
-    cards = [trunk + wire(f"M28 {y + 52} L64 {y + 52}") + f'<circle cx="64" cy="{y + 52}" r="5" fill="{c["muted"]}"/>'
-             + pop(.75 + i * .12, stamp(64, y, 630, name, sub, iw, ih, (22, 38, 26))) for i, (y, (name, sub)) in enumerate(zip(ys, WRITES))]
-    vy = ys[-1] + ih + 120 + 40
+    cards = [trunk + wire(f"M28 {y + 52} L64 {y + 52}") + f'<path d="M49 {y + 44}V{y + 60}L64 {y + 52}Z" fill="{c["muted"]}"/>'
+             + pop(.75 + i * .12, stamp(64, y, 630, name, sub, iw, ih, (22, 38, 26), 1.15)) for i, (y, (name, sub)) in enumerate(zip(ys, WRITES))]
+    vy = ys[-1] + ih + 156 + 40
     view, H = viewer(c, rows, 30, vy, 664, True), vy + viewer_h(rows, True) + 30
     cuts = [y0 - gap // 2, ys[1] - gap // 2, ys[2] - gap // 2, vy - 20]  # seams sit in the gaps between the cards
     return [("top", (0, 0, W, cuts[0]), "top", "".join(top))] + [
@@ -266,7 +338,7 @@ def svg(c, vb, kind, body):
     """One slice. The ground colour runs past the edges that touch another slice, so only the picture's outer corners are round."""
     x, y, w, h = vb
     ground = {"top": (x, y, w, h + 20, ' rx="8"'), "end": (x, y - 20, w, h + 20, ' rx="8"'), "mid": (x - 20, y - 20, w + 40, h + 40, "")}[kind]
-    fonts = "".join(f'@font-face{{font-family:{k.upper()};font-weight:100 900;src:url(data:font/woff2;base64,{b64(FONTS / f)}) format("woff2")}}\n'
+    fonts = "".join(f'@font-face{{font-family:{k.upper()};font-weight:100 900;src:url(data:font/woff2;base64,{font_b64(f)}) format("woff2")}}\n'
                     for k, f in FONT_FILES.items() if f'class="{k}"' in body)
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x} {y} {w} {h}" width="{w}" height="{h}">
 <defs><style>
@@ -282,8 +354,12 @@ def svg(c, vb, kind, body):
 .bar{{transform-box:fill-box;transform-origin:50% 100%;animation:grow .7s cubic-bezier(.2,.8,.2,1) both}}
 @keyframes grow{{from{{transform:scaleY(0)}}}}
 .halo{{opacity:0;animation:halo 3s ease-in-out 2.4s infinite}}
+.ph{{animation:ph 1.1s cubic-bezier(.2,.8,.2,1) both}}
+@keyframes ph{{from{{transform:translateX(var(--d))}}}}
+.live{{animation:live 2.4s ease-in-out infinite}}
+@keyframes live{{50%{{opacity:.3}}}}
 @keyframes halo{{50%{{opacity:.22}}}}
-@media (prefers-reduced-motion:reduce){{.flow{{display:none}} .blink,.pop,.ln,.bar,.halo{{animation:none}}}}
+@media (prefers-reduced-motion:reduce){{.flow{{display:none}} .blink,.pop,.ln,.bar,.halo,.ph,.live{{animation:none}}}}
 </style></defs>
 <rect x="{ground[0]}" y="{ground[1]}" width="{ground[2]}" height="{ground[3]}"{ground[4]} fill="{c["ground"]}"/>
 {body}
@@ -292,6 +368,7 @@ def svg(c, vb, kind, body):
 ALT = "Dan's path as a compositing node graph: 3D compositing, Japanese and Auckland merge into Dan, who outputs Shoji, Recto and Genkan."
 APP_ALT = {"shoji": "Shoji, a planner for working from home. Opens getshoji.app.", "recto": "Recto, a text editor for Windows. Opens its GitHub page.",
            "genkan": "Genkan, a new tab page for Chrome. Opens its GitHub page."}
+PHONE_ALT = {n: f"Open {n.title()} (phone layout)" for n in APP_ALT}
 VIEW_ALT = "Viewer: each app's version, how many days a week I've worked on it lately, and its last few changes."
 BLANK = "assets/blank.svg"  # a 1px-tall nothing, shown in place of the slices meant for the other screen size
 
@@ -310,28 +387,72 @@ def pic(part, width, alt, show, href=None):
     p = "<picture>" + "".join(f'<source media="{m}" srcset="{s}">' for m, s in src) + f'<img align="left" src="{img}" width="{width}" alt="{alt}"></picture>'
     return f'<a href="{href}">{p}</a>' if href else p
 
-def readme(blocks):
+SHOTS_DIR = ASSETS / "shots"
+EXTRA = {  # fold-out screenshots per app: (name, {theme: source} or one source, width on the page)
+    "Shoji": [("today", {m: SHOJI_IMG / f"{m}-today.png" for m in THEMES}, "30%"), ("insights", {m: SHOJI_IMG / f"{m}-insights.png" for m in THEMES}, "30%")],
+    "Recto": [("palette", RECTO_IMG / "palette.png", "48%"), ("split", RECTO_IMG / "split-view.png", "48%")],
+    "Genkan": [("milky-way", GENKAN_IMG / "1-milky-way.png", "48%"), ("sun-rays", GENKAN_IMG / "2-sun-rays.png", "48%")],
+}
+DESC = {
+    "Shoji": "A planner for working from home, and a fair bit more. Your day in blocks, a focus timer, time tracking, invoices, a money planner, habit trackers, reminders and a journal, all in one spot. Runs on Windows, Mac, iPhone and Android. [Have a look at getshoji.app](https://getshoji.app).",
+    "Recto": "A small, quiet text editor for Windows. Free and open source, so [grab it](https://github.com/DanBierre/Recto/releases/latest) if you're keen. [The code's here](https://github.com/DanBierre/Recto).",
+    "Genkan": "A calm new tab page for Chrome, and browsers built on it. [The code's here](https://github.com/DanBierre/Genkan).",
+}
+TAGLINE = {"Shoji": "your day, a focus timer, money, a journal", "Recto": "a small, quiet text editor", "Genkan": "a calm new tab page"}
+
+def thumb(src, dst):
+    from PIL import Image
+    im = Image.open(src).convert("RGB")
+    im = im.resize((420, round(im.height * 420 / im.width)), Image.LANCZOS)
+    im.save(dst, "JPEG", quality=70, optimize=True)
+
+def thumbs():
+    """Cut the fold-out screenshots into assets/shots/ and return the img markup per app."""
+    SHOTS_DIR.mkdir(exist_ok=True)
+    out = {}
+    for app, items in EXTRA.items():
+        html = []
+        for name, src, width in items:
+            key = f"{app.lower()}-{name}"
+            if isinstance(src, dict):
+                for m, f in src.items(): thumb(f, SHOTS_DIR / f"{key}-{m}.jpg")
+                html.append(f'<picture><source media="(prefers-color-scheme: dark)" srcset="assets/shots/{key}-dark.jpg"><img src="assets/shots/{key}-light.jpg" width="{width}" alt="{app}: {name}"></picture>')
+            else:
+                thumb(src, SHOTS_DIR / f"{key}.jpg")
+                html.append(f'<img src="assets/shots/{key}.jpg" width="{width}" alt="{app}: {name.replace("-", " ")}">')
+        out[app] = " ".join(html)
+    return out
+
+def readme(blocks, shots, now):
     """The page. blocks: the release notes per app, as markdown (the Action swaps Recto and Genkan between their markers)."""
     urls = {"shoji": "https://getshoji.app", "recto": "https://github.com/DanBierre/Recto", "genkan": "https://github.com/DanBierre/Genkan"}
     parts = [pic("top", "100%", ALT, "both", "https://danbierre.dev")]
     parts += [pic(n, w, APP_ALT[n], "wide", urls[n]) for n, w in zip(urls, ("33.75%", "32.5%", "33.75%"))]
-    parts += [pic(n, "100%", APP_ALT[n], "phone", urls[n]) for n in urls]
+    parts += [pic(n, "100%", PHONE_ALT[n], "phone", urls[n]) for n in urls]
     parts += [pic("view", "100%", VIEW_ALT, "both"), '<br clear="all">']
-    notes_html = "".join(f"<!--notes-{a}-->\n{md}\n<!--/notes-{a}-->\n\n" for a, md in blocks.items())
+    folds = "".join(f"""<details>
+<summary><b>{a}</b> · {TAGLINE[a]}. Unfold for screenshots and what's new.</summary>
+
+{shots[a]}
+
+{DESC[a]}
+
+<!--notes-{a}-->
+{md}
+<!--/notes-{a}-->
+
+</details>
+
+""" for a, md in blocks.items())
     return f"""{"".join(parts)}
 
-<details>
-<summary><b>What I've been up to</b></summary>
+<!--now-->
+{now}
+<!--/now-->
 
-{notes_html}</details>
-
-Hey, I'm Dan. I spent years in Nuke compositing 3D renders, and old habits die hard, so even my profile ended up as a node graph. Things go in at the top and come out the bottom. Click an app in the picture to have a look.
+{folds}Hey, I'm Dan. I spent years in Nuke compositing 3D renders, and old habits die hard, so even my profile ended up as a node graph. Things go in at the top and come out the bottom. Click an app in the picture to open it, or unfold one above to see what it does.
 
 I'm from Auckland, NZ. I like making small tools that take a bit of hassle out of everyday life, the kind of thing I reckon most people could use. Japanese has been a big part of my life for years, and I lived there for a while too, so a few Japanese names crept into my apps.
-
-- [**Shoji**](https://getshoji.app). A planner for working from home, and a fair bit more. Your day in blocks, a focus timer, time tracking, invoices, a money planner, habit trackers, reminders and a journal, all in one spot. Runs on Windows, Mac, iPhone and Android.
-- [**Recto**](https://github.com/DanBierre/Recto). A small, quiet text editor for Windows. Free and open source, so [grab it](https://github.com/DanBierre/Recto/releases/latest) if you're keen.
-- [**Genkan**](https://github.com/DanBierre/Genkan). A calm new tab page for Chrome, and browsers built on it.
 
 Shoji's code is private because it's a paid app, but I'm happy to show you round it. Flick me a message through [danbierre.dev](https://danbierre.dev).
 """
@@ -356,7 +477,7 @@ def build():
     (ASSETS / "blank.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1" width="1000" height="1"/>', encoding="utf-8")
     blocks = {"Shoji": notes_md("Shoji", ver, "latest changes", shoji_notes())}
     blocks.update({r: notes_md(r, d[0], d[1], notes(r)) for r, d in data.items()})
-    (ROOT / "README.md").write_text(readme(blocks), encoding="utf-8")
+    (ROOT / "README.md").write_text(readme(blocks, thumbs(), now_md()), encoding="utf-8")
 
 if __name__ == "__main__":
     refresh_now() if "--now" in sys.argv else build()
