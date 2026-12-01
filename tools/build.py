@@ -27,32 +27,50 @@ def gh(path):
         req.add_header("Authorization", f"Bearer {os.environ['GITHUB_TOKEN']}")
     return json.load(urllib.request.urlopen(req, timeout=30))
 
+def day(iso):
+    d = datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(NZ)
+    return f"{d.day} {d:%b}"
+
 def latest(repo):
-    """(version, date, message) from the latest release and the latest commit."""
-    tag = gh(f"{repo}/releases/latest")["tag_name"]
-    c = gh(f"{repo}/commits?per_page=1")[0]["commit"]
-    d = datetime.fromisoformat(c["author"]["date"].replace("Z", "+00:00")).astimezone(NZ)
-    return tag, f"{d.day} {d:%b}", c["message"].split("\n")[0]
+    """(version, release date, last 3 changes as (date, message)) from GitHub."""
+    rel = gh(f"{repo}/releases/latest")
+    msgs = [(day(c["commit"]["author"]["date"]), c["commit"]["message"].split("\n")[0]) for c in gh(f"{repo}/commits?per_page=10")]
+    return rel["tag_name"], "released " + day(rel["published_at"]), [m for m in msgs if not m[1].startswith(("Merge pull request", "Merge branch"))][:3]
 
 def cut(s, n): return s if len(s) <= n else s[: n - 1].rstrip() + "…"
 
 def t(x, y, s, size, fill, cls="h", extra=""):
     return f'<text x="{x}" y="{y}" class="{cls}" font-size="{size}" fill="{fill}"{extra}>{esc(s)}</text>'
 
-def row(c, app, ver, date, msg, phone):
-    """One viewer row, drawn at 0,0; its <g> carries the position, so the Action can swap the inside only."""
-    if phone:  # two lines: app, version, date / message
-        return (t(0, 0, app, 24, c["ink"], "m") + t(150, 0, ver, 24, c["muted"], "m") + t(330, 0, date, 24, c["muted"], "m")
-                + t(0, 34, cut(msg, 44), 22, c["muted"], "m"))
-    return (t(0, 0, app, 22, c["ink"], "m") + t(170, 0, ver, 22, c["muted"], "m") + t(340, 0, date, 22, c["muted"], "m")
-            + t(500, 0, cut(msg, 60), 22, c["ink"], "m"))
+PLATFORMS = {"Shoji": "Windows · Mac · iPhone · Android", "Recto": "Windows", "Genkan": "Chrome"}
+LH, GAP = {False: 34, True: 36}, {False: 24, True: 26}  # line height and gap between apps, wide / phone
+
+def row(c, app, ver, released, changes, phone):
+    """One app in the viewer, drawn at 0,0: a header line, then its last changes. Its <g> carries the position,
+    so the Action can swap the inside only (Recto and Genkan always have 3 changes, so the height never moves)."""
+    lh = LH[phone]
+    if phone:  # app, version, release date / date, change
+        b = [t(0, 0, app, 24, c["ink"], "m", ' font-weight="600"'), t(150, 0, ver, 24, c["muted"], "m"),
+             t(620, 0, released, 22, c["muted"], "m", ' text-anchor="end"')]
+        for i, (d, msg) in enumerate(changes, 1):
+            b += [t(0, i * lh, d, 22, c["muted"], "m"), t(110 if d else 0, i * lh, cut(msg, 36 if d else 44), 22, c["ink"], "m")]
+    else:  # app, version, platforms, release date / date, change, lined up under version and platforms
+        b = [t(0, 0, app, 22, c["ink"], "m", ' font-weight="600"'), t(170, 0, ver, 22, c["muted"], "m"),
+             t(340, 0, PLATFORMS[app], 22, c["muted"], "m"), t(1476, 0, released, 22, c["muted"], "m", ' text-anchor="end"')]
+        for i, (d, msg) in enumerate(changes, 1):
+            b += [t(170, i * lh, d, 22, c["muted"], "m"), t(340, i * lh, cut(msg, 78), 22, c["ink"], "m")]
+    return "".join(b)
+
+def viewer_h(rows, phone): return 70 + sum((1 + len(r[3])) * LH[phone] + GAP[phone] for r in rows)
 
 def viewer(c, rows, x, y, w, phone):
-    step = 72 if phone else 38
-    b = [f'<rect x="{x}" y="{y}" width="{w}" height="{70 + step * len(rows)}" rx="6" fill="{c["surface"]}" stroke="{c["border"]}" stroke-width="1.5"/>',
-         t(x + 22, y + 34, "viewer · what's new, checked daily", 20 if phone else 19, c["muted"], "m")]
-    for i, r in enumerate(rows):
-        b.append(f'<g id="row-{r[0]}" transform="translate({x + 22} {y + 80 + i * step})">{row(c, *r, phone)}</g>')
+    b = [f'<rect x="{x}" y="{y}" width="{w}" height="{viewer_h(rows, phone)}" rx="6" fill="{c["surface"]}" stroke="{c["border"]}" stroke-width="1.5"/>',
+         t(x + 22, y + 34, "viewer · what's new, checked daily", 20 if phone else 19, c["muted"], "m"),
+         f'<rect class="blink" x="{x + 22 + 35 * (12.8 if phone else 12.16)}" y="{y + 18}" width="{11 if phone else 10}" height="{21 if phone else 20}" fill="{c["muted"]}"/>']
+    ry = y + 84
+    for r in rows:
+        b.append(f'<g id="row-{r[0]}" transform="translate({x + 22} {ry})">{row(c, *r, phone)}</g>')
+        ry += (1 + len(r[3])) * LH[phone] + GAP[phone]
     return "".join(b)
 
 def refresh_now():
@@ -102,16 +120,18 @@ def stamp_jpg(shot):
     return base64.b64encode(buf.getvalue()).decode()
 
 READS = [("3D compositing", "renders, mattes, roto", "B"), ("Japanese", "studying for N2", "A"), ("Auckland, NZ", "36°51'S 174°46'E", "A2")]
-WRITES = [("Shoji", "planner"), ("Recto", "text editor"), ("Genkan", "new tab page")]
+WRITES = [("Shoji", "planner · focus · money · journal"), ("Recto", "text editor"), ("Genkan", "new tab page")]
 
 def graph(c, mode, rows, phone):
     """Flows top to bottom like a Nuke tree: three reads into a merge (inputs B, A, A2), out to three writes."""
     def card(x, y, w, h, fill="surface", stroke="border", sw=1.5):
         return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{c[fill]}" stroke="{c[stroke]}" stroke-width="{sw}"/>'
+    def wire(d):
+        return (f'<path d="{d}" fill="none" stroke="{c["muted"]}" stroke-width="2.2"/>'
+                f'<path d="{d}" class="flow" fill="none" stroke="{c["ink"]}" stroke-width="3" stroke-linecap="round"/>')
     def pipe(x1, y1, x2, y2, label=None):
         m = (y1 + y2) / 2
-        s = (f'<path d="M{x1} {y1} C{x1} {m} {x2} {m} {x2} {y2}" fill="none" stroke="{c["muted"]}" stroke-width="2.2"/>'
-             f'<circle cx="{x2}" cy="{y2}" r="5" fill="{c["muted"]}"/>')
+        s = wire(f"M{x1} {y1} C{x1} {m} {x2} {m} {x2} {y2}") + f'<circle cx="{x2}" cy="{y2}" r="5" fill="{c["muted"]}"/>'
         if not label:
             return s
         left = x1 > x2  # pipe arrives from the right, so keep the letter off it
@@ -141,7 +161,7 @@ def graph(c, mode, rows, phone):
             b += [pipe(mx + 180, my + 104, x + 240, wy), stamp(x, wy, 480, name, sub, SW, SH, (19, 34, 21))]
         vy = wy + SH + 120 + 60
         b.append(viewer(c, rows, 40, vy, 1520, False))
-        H = vy + 70 + 38 * len(rows) + 40
+        H = vy + viewer_h(rows, False) + 40
     else:  # one column, bigger type, for a ~350px wide phone screen
         W, mx, my = 720, 180, 170
         for x, (name, sub, inp), dx in zip([30, 257, 484], READS, (-90, 0, 90)):
@@ -152,13 +172,13 @@ def graph(c, mode, rows, phone):
         y0, gap = my + 104 + 60, 30
         ys = [y0 + i * (ih + 120 + gap) for i in range(3)]
         # one trunk down the left edge, a branch into each write
-        b.append(f'<path d="M{mx + 180} {my + 104} C{mx + 180} {y0} 28 {my + 104} 28 {y0} L28 {ys[-1] + 52}" fill="none" stroke="{c["muted"]}" stroke-width="2.2"/>')
+        b.append(wire(f"M{mx + 180} {my + 104} C{mx + 180} {y0} 28 {my + 104} 28 {y0} L28 {ys[-1] + 52}"))
         for y, (name, sub) in zip(ys, WRITES):
-            b += [f'<path d="M28 {y + 52} L64 {y + 52}" stroke="{c["muted"]}" stroke-width="2.2"/><circle cx="64" cy="{y + 52}" r="5" fill="{c["muted"]}"/>',
+            b += [wire(f"M28 {y + 52} L64 {y + 52}") + f'<circle cx="64" cy="{y + 52}" r="5" fill="{c["muted"]}"/>',
                   stamp(64, y, 630, name, sub, iw, ih, (22, 38, 26))]
         vy = ys[-1] + ih + 120 + 40
         b.append(viewer(c, rows, 30, vy, 664, True))
-        H = vy + 70 + 72 * len(rows) + 30
+        H = vy + viewer_h(rows, True) + 30
     return W, H, f'<rect width="{W}" height="{H}" rx="8" fill="{c["ground"]}"/>' + "".join(b)
 
 def svg(body, w, h):
@@ -169,18 +189,23 @@ def svg(body, w, h):
 @font-face{{font-family:H;font-weight:100 900;src:url(data:font/woff2;base64,{hanken}) format("woff2")}}
 @font-face{{font-family:M;font-weight:100 900;src:url(data:font/woff2;base64,{geist}) format("woff2")}}
 .h{{font-family:H,sans-serif}} .m{{font-family:M,monospace;letter-spacing:.04em}}
+.flow{{stroke-dasharray:2 46;opacity:.55;animation:flow 2.4s linear infinite}}
+@keyframes flow{{to{{stroke-dashoffset:-48}}}}
+.blink{{animation:blink 1.1s steps(1) infinite}}
+@keyframes blink{{50%{{opacity:0}}}}
+@media (prefers-reduced-motion:reduce){{.flow{{display:none}} .blink{{animation:none}}}}
 </style></defs>
 {body}
 </svg>'''
 
-ALT = "Dan's path as a compositing node graph: 3D compositing, Japanese and Auckland merge into Dan, who outputs Shoji, Recto and Genkan, each with a screenshot. Below, the latest version of each app."
+ALT = "Dan's path as a compositing node graph: 3D compositing, Japanese and Auckland merge into Dan, who outputs Shoji, Recto and Genkan, each with a screenshot. Below, each app's version and its last few changes."
 README = f"""<a href="https://danbierre.dev"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="assets/graph-phone-dark.svg"><source media="(max-width: 600px)" srcset="assets/graph-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="assets/graph-dark.svg"><img src="assets/graph-light.svg" alt="{ALT}" width="100%"></picture></a>
 
-Hey, I'm Dan. I spent years compositing 3D renders, and these days I write code instead. The picture up top is a nod to the old job. It's laid out like a node graph in Nuke, the tool I used every day: stuff goes in at the top, stuff comes out the bottom.
+Hey, I'm Dan. I spent years in Nuke compositing 3D renders, and old habits die hard, so even my profile ended up as a node graph. Things go in at the top and come out the bottom.
 
 I'm from Auckland, NZ. I like making small tools that take a bit of hassle out of everyday life, the kind of thing I reckon most people could use. Japanese has been a big part of my life for years, and I lived there for a while too, so a few Japanese names crept into my apps.
 
-- [**Shoji**](https://getshoji.app). A planner for working from home. Your day in blocks, plus focus mode, invoices and a journal. Runs on Windows, Mac, iPhone and Android.
+- [**Shoji**](https://getshoji.app). A planner for working from home, and a fair bit more. Your day in blocks, a focus timer, time tracking, invoices, a money planner, habit trackers, reminders and a journal, all in one spot. Runs on Windows, Mac, iPhone and Android.
 - [**Recto**](https://github.com/DanBierre/Recto). A small, quiet text editor for Windows. Free and open source, so [grab it](https://github.com/DanBierre/Recto/releases/latest) if you're keen.
 - [**Genkan**](https://github.com/DanBierre/Genkan). A calm new tab page for Chrome, and browsers built on it.
 
@@ -188,7 +213,7 @@ Shoji's code is private because it's a paid app, but I'm happy to show you round
 """
 
 def build():
-    shoji = ("Shoji", "v" + json.loads(SHOJI_PKG.read_text(encoding="utf-8"))["version"], "", "code's private, keen to show you round")
+    shoji = ("Shoji", "v" + json.loads(SHOJI_PKG.read_text(encoding="utf-8"))["version"], "", [("", "code's private, keen to show you round")])
     rows = [shoji] + [(r, *latest(r)) for r in PUBLIC]
     for mode, c in THEMES.items():
         for phone in (False, True):
