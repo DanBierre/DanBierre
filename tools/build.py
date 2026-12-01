@@ -3,7 +3,7 @@
 python tools/build.py        full build, on Dan's PC (needs the fonts, the app screenshots and Pillow)
 python tools/build.py --now  only refreshes the Recto and Genkan rows of the viewer (stdlib only, run daily by the Action)
 """
-import base64, io, json, os, re, sys, urllib.request
+import base64, io, json, os, re, subprocess, sys, urllib.request
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from xml.sax.saxutils import escape as esc
@@ -31,11 +31,32 @@ def day(iso):
     d = datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(NZ)
     return f"{d.day} {d:%b}"
 
+WEEKS = 10
+
+def weeks(stamps):
+    """Days worked in each of the last WEEKS weeks, oldest first, from ISO commit times."""
+    today, w = datetime.now(NZ).date(), [set() for _ in range(WEEKS)]
+    for iso in stamps:
+        d = datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(NZ).date()
+        k = (today - d).days // 7
+        if 0 <= k < WEEKS:
+            w[WEEKS - 1 - k].add(d)
+    return [len(x) for x in w]
+
+def since(): return (datetime.now(timezone.utc) - timedelta(weeks=WEEKS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
 def latest(repo):
-    """(version, release date, last 3 changes as (date, message)) from GitHub."""
+    """(version, release date, last 3 changes as (date, message), days worked per week) from GitHub."""
     rel = gh(f"{repo}/releases/latest")
     msgs = [(day(c["commit"]["author"]["date"]), c["commit"]["message"].split("\n")[0]) for c in gh(f"{repo}/commits?per_page=10")]
-    return rel["tag_name"], "released " + day(rel["published_at"]), [m for m in msgs if not m[1].startswith(("Merge pull request", "Merge branch"))][:3]
+    stamps, page = [], 1
+    while True:
+        got = gh(f"{repo}/commits?since={since()}&per_page=100&page={page}")
+        stamps += [c["commit"]["author"]["date"] for c in got]
+        if len(got) < 100: break
+        page += 1
+    return (rel["tag_name"], "released " + day(rel["published_at"]),
+            [m for m in msgs if not m[1].startswith(("Merge pull request", "Merge branch"))][:3], weeks(stamps))
 
 def cut(s, n): return s if len(s) <= n else s[: n - 1].rstrip() + "…"
 
@@ -45,28 +66,35 @@ def t(x, y, s, size, fill, cls="h", extra=""):
 PLATFORMS = {"Shoji": "Windows · Mac · iPhone · Android", "Recto": "Windows", "Genkan": "Chrome"}
 LH, GAP = {False: 34, True: 36}, {False: 24, True: 26}  # line height and gap between apps, wide / phone
 
-def row(c, app, ver, released, changes, phone):
+def bars(c, x, w, gap, days):
+    """A small bar per week, height = days worked that week (0-7). An empty week is a flat tick."""
+    return "".join(f'<rect x="{x + i * (w + gap)}" y="{-3 - d * 17 / 7 if d else -2}" width="{w}" height="{3 + d * 17 / 7 if d else 2}" rx="1.5" '
+                   f'fill="{c["ink"] if d else c["muted"]}" opacity="{.8 if d else .5}"/>' for i, d in enumerate(days))
+
+def row(c, app, ver, released, changes, days, phone):
     """One app in the viewer, drawn at 0,0: a header line, then its last changes. Its <g> carries the position,
     so the Action can swap the inside only (Recto and Genkan always have 3 changes, so the height never moves)."""
     lh = LH[phone]
     if phone:  # app, version, release date / date, change
         b = [t(0, 0, app, 24, c["ink"], "m", ' font-weight="600"'), t(150, 0, ver, 24, c["muted"], "m"),
-             t(620, 0, released, 22, c["muted"], "m", ' text-anchor="end"')]
+             t(620, 0, released.replace("released ", ""), 22, c["muted"], "m", ' text-anchor="end"'), bars(c, 290, 12, 5, days)]
         for i, (d, msg) in enumerate(changes, 1):
             b += [t(0, i * lh, d, 22, c["muted"], "m"), t(110 if d else 0, i * lh, cut(msg, 36 if d else 44), 22, c["ink"], "m")]
     else:  # app, version, platforms, release date / date, change, lined up under version and platforms
         b = [t(0, 0, app, 22, c["ink"], "m", ' font-weight="600"'), t(170, 0, ver, 22, c["muted"], "m"),
-             t(340, 0, PLATFORMS[app], 22, c["muted"], "m"), t(1476, 0, released, 22, c["muted"], "m", ' text-anchor="end"')]
+             t(340, 0, PLATFORMS[app], 22, c["muted"], "m"), t(1476, 0, released, 22, c["muted"], "m", ' text-anchor="end"'), bars(c, 1000, 16, 6, days)]
         for i, (d, msg) in enumerate(changes, 1):
             b += [t(170, i * lh, d, 22, c["muted"], "m"), t(340, i * lh, cut(msg, 78), 22, c["ink"], "m")]
     return "".join(b)
 
-def viewer_h(rows, phone): return 70 + sum((1 + len(r[3])) * LH[phone] + GAP[phone] for r in rows)
+def viewer_h(rows, phone): return (110 if phone else 70) + sum((1 + len(r[3])) * LH[phone] + GAP[phone] for r in rows)
 
 def viewer(c, rows, x, y, w, phone):
     b = [f'<rect x="{x}" y="{y}" width="{w}" height="{viewer_h(rows, phone)}" rx="6" fill="{c["surface"]}" stroke="{c["border"]}" stroke-width="1.5"/>',
          t(x + 22, y + 34, "viewer · what's new, checked daily", 20 if phone else 19, c["muted"], "m"),
-         f'<rect class="blink" x="{x + 22 + 35 * (12.8 if phone else 12.16)}" y="{y + 18}" width="{11 if phone else 10}" height="{21 if phone else 20}" fill="{c["muted"]}"/>']
+         f'<rect class="blink" x="{x + 22 + 35 * (12.8 if phone else 12.16)}" y="{y + 18}" width="{11 if phone else 10}" height="{21 if phone else 20}" fill="{c["muted"]}"/>',
+         t(x + 22, y + viewer_h(rows, phone) - 30, "bars: days worked each week, last 10 weeks", 20, c["muted"], "m") if phone else
+         t(x + w - 22, y + 34, "bars: days worked each week, last 10 weeks", 19, c["muted"], "m", ' text-anchor="end"')]
     ry = y + 84
     for r in rows:
         b.append(f'<g id="row-{r[0]}" transform="translate({x + 22} {ry})">{row(c, *r, phone)}</g>')
@@ -198,7 +226,7 @@ def svg(body, w, h):
 {body}
 </svg>'''
 
-ALT = "Dan's path as a compositing node graph: 3D compositing, Japanese and Auckland merge into Dan, who outputs Shoji, Recto and Genkan, each with a screenshot. Below, each app's version and its last few changes."
+ALT = "Dan's path as a compositing node graph: 3D compositing, Japanese and Auckland merge into Dan, who outputs Shoji, Recto and Genkan, each with a screenshot. Below, each app's version, how many days a week I've worked on it lately, and its last few changes."
 README = f"""<a href="https://danbierre.dev"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="assets/graph-phone-dark.svg"><source media="(max-width: 600px)" srcset="assets/graph-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="assets/graph-dark.svg"><img src="assets/graph-light.svg" alt="{ALT}" width="100%"></picture></a>
 
 Hey, I'm Dan. I spent years in Nuke compositing 3D renders, and old habits die hard, so even my profile ended up as a node graph. Things go in at the top and come out the bottom.
@@ -213,7 +241,8 @@ Shoji's code is private because it's a paid app, but I'm happy to show you round
 """
 
 def build():
-    shoji = ("Shoji", "v" + json.loads(SHOJI_PKG.read_text(encoding="utf-8"))["version"], "", [("", "code's private, keen to show you round")])
+    log = subprocess.run(["git", "-C", str(SHOJI_PKG.parent), "log", f"--since={since()}", "--format=%aI"], capture_output=True, text=True, check=True).stdout
+    shoji = ("Shoji", "v" + json.loads(SHOJI_PKG.read_text(encoding="utf-8"))["version"], "", [("", "code's private, keen to show you round")], weeks(log.split()))
     rows = [shoji] + [(r, *latest(r)) for r in PUBLIC]
     for mode, c in THEMES.items():
         for phone in (False, True):
