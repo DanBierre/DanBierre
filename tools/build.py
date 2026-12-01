@@ -370,21 +370,23 @@ APP_ALT = {"shoji": "Shoji, a planner for working from home. Opens getshoji.app.
            "genkan": "Genkan, a new tab page for Chrome. Opens its GitHub page."}
 PHONE_ALT = {n: f"Open {n.title()} (phone layout)" for n in APP_ALT}
 VIEW_ALT = "Viewer: each app's version, how many days a week I've worked on it lately, and its last few changes."
-BLANK = "assets/blank.svg"  # a 1px-tall nothing, shown in place of the slices meant for the other screen size
+BLANK = "assets/blank.svg"  # a hair-thin nothing (about 0.01px tall at page width), shown in place of the slices meant for the other screen size
 
 def pic(part, width, alt, show, href=None):
     """One slice as a floated image (floats butt up against each other with no gaps).
+    GitHub pads every align=left image by 20px, so the three cards in a row can't be floats (the third wraps); they sit inline instead, tops aligned, widths just under 100%.
     show: 'both' = a wide file and a phone file, 'wide' = hidden on phones, 'phone' = hidden on wide screens."""
     f = lambda phone, mode: f"assets/{'phone-' if phone else ''}{mode}-{part}.svg"
     dark = "(prefers-color-scheme: dark)"
     if show == "both":
         src = [(f"{dark} and (max-width: 600px)", f(1, "dark")), ("(max-width: 600px)", f(1, "light")), (dark, f(0, "dark"))]
         img = f(0, "light")
-    elif show == "wide":
-        src, img = [("(max-width: 600px)", BLANK), (dark, f(0, "dark"))], f(0, "light")
+    elif show == "wide":  # on phones the row shows a ground-coloured spacer (carrying the trunk wire) so the inline line's 24px strut doesn't open a gap
+        g = lambda mode: f"assets/gap-{mode}-{part}.svg"
+        src, img = [(f"{dark} and (max-width: 600px)", g("dark")), ("(max-width: 600px)", g("light")), (dark, f(0, "dark"))], f(0, "light")
     else:
         src, img = [("(min-width: 601px)", BLANK), (dark, f(1, "dark"))], f(1, "light")
-    p = "<picture>" + "".join(f'<source media="{m}" srcset="{s}">' for m, s in src) + f'<img align="left" src="{img}" width="{width}" alt="{alt}"></picture>'
+    p = "<picture>" + "".join(f'<source media="{m}" srcset="{s}">' for m, s in src) + f'<img align="{'top' if show == 'wide' else 'left'}" src="{img}" width="{width}" alt="{alt}"></picture>'
     return f'<a href="{href}">{p}</a>' if href else p
 
 SHOTS_DIR = ASSETS / "shots"
@@ -427,7 +429,7 @@ def readme(blocks, shots, now):
     """The page. blocks: the release notes per app, as markdown (the Action swaps Recto and Genkan between their markers)."""
     urls = {"shoji": "https://getshoji.app", "recto": "https://github.com/DanBierre/Recto", "genkan": "https://github.com/DanBierre/Genkan"}
     parts = [pic("top", "100%", ALT, "both", "https://danbierre.dev")]
-    parts += [pic(n, w, APP_ALT[n], "wide", urls[n]) for n, w in zip(urls, ("33.75%", "32.5%", "33.75%"))]
+    parts += [pic(n, w, APP_ALT[n], "wide", urls[n]) for n, w in zip(urls, ("33.7%", "32.5%", "33.7%"))]
     parts += [pic(n, "100%", PHONE_ALT[n], "phone", urls[n]) for n in urls]
     parts += [pic("view", "100%", VIEW_ALT, "both"), '<br clear="all">']
     folds = "".join(f"""<details>
@@ -474,7 +476,12 @@ def build():
         for phone in (False, True):
             for name, vb, kind, body in graph(c, mode, rows, phone):
                 (ASSETS / f"{'phone-' if phone else ''}{mode}-{name}.svg").write_text(svg(c, vb, kind, body), encoding="utf-8")
-    (ASSETS / "blank.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1" width="1000" height="1"/>', encoding="utf-8")
+    xs = [0, 242.64, 476.64, 720]  # the three desktop-row images cut the 720-wide phone graph at the same ratios as their widths
+    for mode, c in THEMES.items():
+        for i, n in enumerate(("shoji", "recto", "genkan")):
+            wire = f'<path d="M28 0V70" stroke="{c["muted"]}" stroke-width="3"/><path d="M28 0V70" class="flow" stroke="{c["ink"]}" stroke-width="3.6" stroke-linecap="round"/>' if i == 0 else ""
+            (ASSETS / f"gap-{mode}-{n}.svg").write_text(svg(c, (xs[i], 0, xs[i + 1] - xs[i], 70), "mid", wire), encoding="utf-8")
+    (ASSETS / "blank.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100000 1" width="100000" height="1"/>', encoding="utf-8")
     blocks = {"Shoji": notes_md("Shoji", ver, "latest changes", shoji_notes())}
     blocks.update({r: notes_md(r, d[0], d[1], notes(r)) for r, d in data.items()})
     (ROOT / "README.md").write_text(readme(blocks, thumbs(), now_md()), encoding="utf-8")
