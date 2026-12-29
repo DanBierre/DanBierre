@@ -28,3 +28,4 @@ design-brief.md
 tools/mock.py
 assets/banner-title-*
 assets/banner-timeline-*
+tools/test_build.py
