@@ -34,7 +34,7 @@ WIDTHS = (846, 575, 320)  # computer, small window or tablet, phone
 # ---------- GitHub
 
 QUERY = """query($user:String!){user(login:$user){repositories(first:100,privacy:PUBLIC,ownerAffiliations:OWNER,isFork:false,orderBy:{field:CREATED_AT,direction:ASC}){nodes{name isPrivate latestRelease{tagName publishedAt}}}}}"""
-HISTORY = """query($user:String!,$repo:String!,$since:GitTimestamp!,$after:String){repository(owner:$user,name:$repo){isPrivate defaultBranchRef{target{... on Commit{history(since:$since,first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{oid messageHeadline authoredDate additions deletions author{user{login}}}}}}}}}"""
+HISTORY = """query($user:String!,$repo:String!,$since:GitTimestamp!,$after:String){repository(owner:$user,name:$repo){isPrivate defaultBranchRef{target{... on Commit{history(since:$since,first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{oid messageHeadline authoredDate additions deletions parents{totalCount} author{user{login}}}}}}}}}"""
 
 def token():
     return os.environ.get("GITHUB_TOKEN") or subprocess.run(["gh", "auth", "token", "--user", USER], capture_output=True, text=True, check=True).stdout.strip()
@@ -72,6 +72,8 @@ def fetch(now):
                 break
             page = r["defaultBranchRef"]["target"]["history"]
             for c in page["nodes"]:
+                if c["parents"]["totalCount"] > 1:  # a merge repeats work that's already counted
+                    continue
                 at = local(c["authoredDate"])
                 if ((c["author"] or {}).get("user") or {}).get("login") == USER and at >= first:
                     commits.append(dict(repo=name, at=at, text=c["messageHeadline"], size=c["additions"] + c["deletions"], id=c["oid"]))
@@ -94,18 +96,19 @@ def svg(w, h, body, label, css=""):
             f'@font-face{{font-family:H;font-weight:400 500;src:url(data:font/woff2;base64,{FONT["woff2"]})}}text{{font-family:H,"Segoe UI",system-ui,sans-serif}}'
             f'{css}@media(prefers-reduced-motion:reduce){{*{{animation:none!important}}}}</style>{body}</svg>\n')
 
-def mark(x, y, r, kind, colour, c, stroke=1.6):
-    """Filled for the first repo, open for the second, a diamond for any after that."""
+def mark(x, y, r, kind, colour, c, stroke=1.6, gap=0):
+    """Filled for the first repo, open for the second, a diamond for any after that. A gap keeps an open one clear of a bigger filled one below."""
     if kind == 1:
-        return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r-stroke/2:.1f}" fill="{c["page"]}" stroke="{colour}" stroke-width="{stroke}"/>'
+        behind = f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r+gap:.1f}" fill="{c["page"]}"/>' if gap else ""
+        return behind + f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r-stroke/2:.1f}" fill="{c["page"]}" stroke="{colour}" stroke-width="{stroke}"/>'
     if kind == 0:
-        return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r:.1f}" fill="{colour}" stroke="{c["page"]}"/>'
-    return f'<path d="M{x:.1f} {y-r*1.15:.1f}L{x+r*1.15:.1f} {y:.1f}L{x:.1f} {y+r*1.15:.1f}L{x-r*1.15:.1f} {y:.1f}z" fill="{colour}" stroke="{c["page"]}"/>'
+        return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r:.1f}" fill="{colour}"/>'
+    return f'<path d="M{x:.1f} {y-r*1.15:.1f}L{x+r*1.15:.1f} {y:.1f}L{x:.1f} {y+r*1.15:.1f}L{x-r*1.15:.1f} {y:.1f}z" fill="{colour}"/>'
 
 SIZES = {  # everything that changes between the three widths
     846: dict(name=(44, 40), sub=(18, 70), key=(16, 40), top=130, row=33, x=(128, 778), day=16, axis=14, dots=1),
     575: dict(name=(38, 35), sub=(17, 63), key=(15, 35), top=120, row=33, x=(118, 512), day=16, axis=14, dots=.9),
-    320: dict(name=(30, 27), sub=(15.5, 51), key=(15.5, 78), top=122, row=33, x=(68, 313), day=15.5, axis=14.5, dots=.74),
+    320: dict(name=(30, 27), sub=(15.5, 51), key=(15.5, 78), top=122, row=33, x=(68, 313), day=15.5, axis=15.5, dots=.74),
 }
 
 def hour_name(h, short):
@@ -131,6 +134,8 @@ def chart(commits, c, w):
     # which mark is which
     z, y = s["key"]
     names = [f'{r}, {sum(x["repo"] == r for x in shown)}' for r in repos[:3]]
+    if len(repos) > 3:  # the diamond stands for every repo after the second
+        names[2] = f'Others, {sum(x["repo"] in repos[2:] for x in shown)}'
     x = 0 if phone else w - sum(wide(n, z) + z * 1.2 for n in names) - z * 1.1 * (len(names) - 1)
     for i, n in enumerate(names):
         b += mark(x + z * .35, y - z * .34, z * .33, i, c["ink"], c) + text(x + z * 1.2, y, n, z, c["sub"])
@@ -156,9 +161,13 @@ def chart(commits, c, w):
             b += text(w, y + 5, str(len(day)), 16, c["sub"], anchor="end")
         at = [hours(x["at"]) for x in day]
         b += f'<path d="M{X(min(at)):.1f} {y}H{X(max(at)):.1f}" stroke="{c["ink"]}" stroke-width="1.2"/><g class="day" style="animation-delay:{i*.03:.2f}s">'
+        below = []
         for x in sorted(day, key=lambda x: -x["size"]):
             r = max(2.2, min(3 + math.sqrt(x["size"]) * .19, 10.5) * s["dots"])
-            b += mark(X(hours(x["at"])), y, r, min(repos.index(x["repo"]), 2), c["accent"] if x is newest else c["ink"], c, 1.3 if phone else 1.6)
+            cx, kind = X(hours(x["at"])), min(repos.index(x["repo"]), 2)
+            on_top = any(k != kind and pr > r * 1.4 and abs(px - cx) < pr + r for px, pr, k in below)
+            b += mark(cx, y, r, kind, c["accent"] if x is newest else c["ink"], c, 1.3 if phone else 1.6, on_top * (.8 if phone else 1.4))
+            below.append((cx, r, kind))
         b += "</g>"
     label = f"Dan Bierre. {line}: " + "; ".join(f"{d.day} {d:%B}, {len(by_day[d])}" for d in days) + "."
     return svg(w, h, b, label, "@keyframes in{from{opacity:.2;transform:translateX(-10px)}}.day{animation:in .6s cubic-bezier(.2,.8,.2,1) backwards}")
@@ -173,8 +182,9 @@ def app_row(name, release, theme, w):
     c, phone, (_, one, two) = THEMES[theme], w == 320, APPS[name]
     h, iw, ih = (108, 122, 79) if phone else (122, 152, 98)
     y, tx = (h - ih) / 2, iw + (16 if phone else 28)
+    top, down = (14 if name == next(iter(APPS)) else 0), 2 if phone else 3  # room under the caption, and to sit centred between the lines
     version, when = (release[0], f"{release[1].day} {release[1]:%B}") if release else (UNRELEASED.get(name, ""), "")
-    b = (f'<path d="M0 .5H{w}" stroke="{c["line"]}"/><clipPath id="c"><rect y="{y}" width="{iw}" height="{ih}" rx="4"/></clipPath>'
+    b = (f'<path d="M0 {top+.5}H{w}" stroke="{c["line"]}"/><g transform="translate(0 {top+down})"><clipPath id="c"><rect x=".5" y="{y+.5}" width="{iw-1}" height="{ih-1}" rx="3.5"/></clipPath>'
          f'<image href="{picture(name, theme)}" y="{y}" width="{iw}" height="{ih}" clip-path="url(#c)"/><rect x=".5" y="{y+.5}" width="{iw-1}" height="{ih-1}" rx="3.5" fill="none" stroke="{c["line"]}"/>')
     if phone:
         b += text(tx, 29, name, 22, c["ink"], track=-.02) + text(tx, 52, one, 15.5, c["sub"]) + text(tx, 71, two, 15.5, c["sub"])
@@ -182,15 +192,15 @@ def app_row(name, release, theme, w):
     else:
         b += text(tx, 58, name, 28, c["ink"], track=-.025) + text(tx, 84, f"{one} {two}", 16, c["sub"])
         b += text(w, 58, version, 18, c["ink"], anchor="end") + text(w, 84, when, 15, c["sub"], anchor="end")
-    return svg(w, h, b, " ".join(filter(None, (f"{name}.", one, two, version, when))))
+    return svg(w, h + top, b + "</g>", " ".join(filter(None, (f"{name}.", one, two, version, when))))
 
 
 # ---------- the page
 
 def image(name, alt, link=None):
-    """One picture in three widths, light and dark."""
-    sources = "".join(f'<source media="(max-width: {m}px){q}" srcset="assets/{name}-{t}-{w}.svg">'
-                      for m, w in ((600, 320), (1150, 575)) for t, q in (("dark", " and (prefers-color-scheme: dark)"), ("light", "")))
+    """One picture in three widths, light and dark. From 768 GitHub's sidebar leaves about 400px, so the phone one comes back."""
+    sources = "".join(f'<source media="{m}{q}" srcset="assets/{name}-{t}-{w}.svg">'
+                      for m, w in (("(max-width: 600px)", 320), ("(min-width: 768px) and (max-width: 899px)", 320), ("(max-width: 1199px)", 575)) for t, q in (("dark", " and (prefers-color-scheme: dark)"), ("light", "")))
     p = f'<picture>{sources}<source media="(prefers-color-scheme: dark)" srcset="assets/{name}-dark-846.svg"><img src="assets/{name}-light-846.svg" width="100%" alt="{html.escape(alt)}"></picture>'
     return f'<a href="{link}">{p}</a>' if link else p
 
@@ -201,7 +211,7 @@ def plain(s):
 
 def recent(commits, n=24):
     out, last = [], None
-    for c in reversed([c for c in commits if not c["text"].startswith("Merge ")][-n:]):
+    for c in reversed(commits[-n:]):
         day = f'{c["at"].day} {c["at"]:%B}'
         if day != last:
             out.append(f"\n**{day}**\n")
