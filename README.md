@@ -7,47 +7,35 @@ Each row is a day, from my first commit to my last. Bigger marks are bigger chan
 <details>
 <summary>Recent commits</summary>
 
-**24 December**
+**30 December**
 
-- Recto: [Release 0.2.0](https://github.com/DanBierre/Recto/commit/e754be619c94685ff3805e952c7c4609663780e0)
+- Recto: [Go back to 0.2.0](https://github.com/DanBierre/Recto/commit/a7f44a45686c85cd9b079330e3d85bc965bea2b8)
+- Recto: [Rewrite the README with new pictures](https://github.com/DanBierre/Recto/commit/d449f52793a768e05b9b262daff3f26f160f4e46)
+- Recto: [Update the README pictures for the new look](https://github.com/DanBierre/Recto/commit/6815332dd9e4a72c2cb372a4fe8a81c3ae16843b)
+- Recto: [Give the cursor back after clicks and tidy the new look](https://github.com/DanBierre/Recto/commit/d9ab84fb5de568ca23bfb93cc975033dcb495d03)
+- Recto: [Fix what the review and trial of the open book found](https://github.com/DanBierre/Recto/commit/9dd3920210a03bf7ea94bd834c6dc06f2a8bb2d8)
 
-**23 December**
+**29 December**
 
-- Recto: [Update build tools and tidy the repo](https://github.com/DanBierre/Recto/commit/e569d4023935482e2b62b6ed6c33c3c07d4fb9c0)
-- Genkan: [Retake the README and store pictures](https://github.com/DanBierre/Genkan/commit/03de52a9853141fbef0690b8b962b7dbc47bc2ea)
-- Genkan: [Start new people on the centred moon look, bump to 1.0.7](https://github.com/DanBierre/Genkan/commit/5bdc375c718cb6df5604063fa496af6f7fc0eef6)
-- Recto: [Retake README pictures, fix fonts and status bar in split view](https://github.com/DanBierre/Recto/commit/22e1e9f41c6ccd6ecead4beff3d562c06b23430e)
-- Recto: [Give Recto a bolder nib, drawn sharp at every size](https://github.com/DanBierre/Recto/commit/ddee86d1d0587758402c424631ad9f9ecc244632)
-- Genkan: [Bump to 1.0.6](https://github.com/DanBierre/Genkan/commit/42c0d7cecec459b35481ad8155515d52fc2d7f26)
-- Genkan: [Fade the clock and message while the search list is open](https://github.com/DanBierre/Genkan/commit/6e4d1d4742400afd881701a8c93803519a26d58d)
-- Recto: [Remember encodings, keep find quick in big files, tidy preview and se…](https://github.com/DanBierre/Recto/commit/181c3d6b13dd28295b0b8c34f9b437dcd13ecb67)
-- Genkan: [Ship the starting font, so a plain new tab contacts nobody](https://github.com/DanBierre/Genkan/commit/9c4f9bc60857b408a255a0363f1a9c69d010273c)
-- Recto: [Fix data\-loss bugs, rework find and preview, add drafts, note search …](https://github.com/DanBierre/Recto/commit/407a597df9ebb40ea26fbb4a07a20196f87e3524)
-- Genkan: [Fix the review findings: undo, sync joins, kept pictures and number keys](https://github.com/DanBierre/Genkan/commit/e792b3c3309f3a456e94e848822459292917f31d)
-- Genkan: [Tidy the settings and welcome on small screens](https://github.com/DanBierre/Genkan/commit/daeafe8be862bb85d3aaa732d34b90da998489af)
-- Genkan: [Match the README, privacy page, store text and pictures to the app](https://github.com/DanBierre/Genkan/commit/b10eeaa81caadb732d5c49ada9670511b2f922d7)
-- Genkan: [Fix the audit list: search, bookmarks, pictures, undo, settings and w…](https://github.com/DanBierre/Genkan/commit/c4391c7479a1f7471f33f3b10177955bc9b21a14)
-
-**22 December**
-
-- Genkan: [Undo a settings change with Ctrl\+Z \(in progress\)](https://github.com/DanBierre/Genkan/commit/de2805950b1bba6f848bd0093afb3eb83d5d77cb)
-
-**9 December**
-
-- Genkan: [Bump to 1.0.5](https://github.com/DanBierre/Genkan/commit/9f0aba3e2526b812912fee78cb725be872099882)
-- Genkan: [Fit the bookmark row on small screens](https://github.com/DanBierre/Genkan/commit/1748132119453a4031cba6ca55b110e647923fc7)
-- Genkan: [Bump to 1.0.4](https://github.com/DanBierre/Genkan/commit/29b852fe6ee4f6f35bf3b2a524c2f895183b4e3e)
-- Genkan: [Add pictures in bulk and remove any wallpaper](https://github.com/DanBierre/Genkan/commit/0e4746b8e08b575cfe984d1b8d68f719167750c9)
-- Genkan: [Bump to 1.0.3](https://github.com/DanBierre/Genkan/commit/0c73b8508ac813f674cf004303e320b6b0aa3aae)
-- Genkan: [Add delete button to bookmark tiles](https://github.com/DanBierre/Genkan/commit/c37b4b966a3def6784147483a4cf5f218f21d0ec)
-
-**8 December**
-
-- Genkan: [Use hello@<!-- --> contact email in README](https://github.com/DanBierre/Genkan/commit/4c0477247c4818ccf340db47aadd91ac1c422de1)
-
-**6 December**
-
-- Recto: [Release 0.1.6](https://github.com/DanBierre/Recto/commit/f8094f78776abf82c50818d1ef816b5e4aa48c2c)
+- Recto: [Tidy small windows, focus mode and the compare view](https://github.com/DanBierre/Recto/commit/083f59f77215463b35db334ca3c28414230f71a6)
+- Recto: [Turn Recto into an open book: files, commands, find and settings on t…](https://github.com/DanBierre/Recto/commit/631bb939cb77417c49d74e067897732858c3932d)
+- Genkan: [Retake the settings picture without the kanji clock](https://github.com/DanBierre/Genkan/commit/822996ab923aac5c9da8aea8b7e70e9436c5a0b9)
+- Genkan: [Settle each preview's font once, so the row never jumps](https://github.com/DanBierre/Genkan/commit/6920912f9cd0cc5249d4bc9a2ef8238249d3f180)
+- Recto: [Make black and white the default and let people pick any paper and ink](https://github.com/DanBierre/Recto/commit/8b44274ac4071b44ae68cb3b58af492e95d95cfe)
+- Genkan: [Hold the look previews still, and take out the kanji clock](https://github.com/DanBierre/Genkan/commit/fa7955cc90eb3a82610c8380e634c8b74e746676)
+- Recto: [Check an ink against both pages](https://github.com/DanBierre/Recto/commit/f74c7c88ede0f11bd5c89b61cef824506f6d3e3f)
+- Recto: [Work out readable colours from any paper and ink](https://github.com/DanBierre/Recto/commit/16b27c4d9c1d50693f185f1b50ddfa2fde73737f)
+- Genkan: [Retake the welcome and scene maker pictures](https://github.com/DanBierre/Genkan/commit/4eb4f810568bd2d84a2a8bde39e87a5c6ec25cca)
+- Genkan: [Keep the arrow keys turning looks, show the video mark straight away,…](https://github.com/DanBierre/Genkan/commit/fcb096423b723f50461a6a867c3d5642ecbf5848)
+- Genkan: [Use the same words in the welcome, settings and messages, and bring b…](https://github.com/DanBierre/Genkan/commit/6d94b89d5f806b2157cdc64cae901e933c113393)
+- Genkan: [Take out code and styles nothing reaches any more](https://github.com/DanBierre/Genkan/commit/f75d30c0a05cb2e351d13152f8b7a0edd55ce624)
+- Genkan: [Sort the page files into folders and split the settings script by job](https://github.com/DanBierre/Genkan/commit/4efd35b7c1efc6db82054319d8df4b42864822ae)
+- Genkan: [Match the README, store text and pictures to the new settings](https://github.com/DanBierre/Genkan/commit/c33eacfb467218cda1555c8da92be369e3ab4c1e)
+- Genkan: [Keep the settings tabs and the bottom layout from getting cut off on …](https://github.com/DanBierre/Genkan/commit/2b4151efc34d3492cb7821a7b33f22f720c6654d)
+- Genkan: [Settings put your page first, with tools under it, quick colours, nam…](https://github.com/DanBierre/Genkan/commit/b4adef40d6f7e170b80e687fa5642bc4673480e3)
+- Recto: [Release 1.0.0](https://github.com/DanBierre/Recto/commit/ae0fc90400305b0644ddb7b05a5a451cdd0a6dbd)
+- Recto: [Add a quick note that opens over any app](https://github.com/DanBierre/Recto/commit/1936f5801dc130b1d99ca5816d7a0c9134a90b11)
+- Recto: [Release 0.2.1](https://github.com/DanBierre/Recto/commit/45294d5587cd2dd4d84a8442a474b10d3a0c30da)
 
 </details>
 
